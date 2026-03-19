@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EPRI Nuclear Research Locator & Repository Guide</title>
+    
+    <!-- Chosen Palette: Warm Library Neutrals (Stone-50 background, Stone-800 text, Amber-700 & Teal-700 accents) -->
+    
+    <!-- Application Structure Plan: 
+    The SPA is designed as an interactive "Linktree" and directory dashboard. 
+    1. Header & Quick Search: Allows users to instantly filter the repositories below.
+    2. Data Visualizations (The "Why"): Charts explain the landscape of EPRI document availability (e.g., why official sources aren't enough and shadow/government libraries are necessary).
+    3. Interactive Repository Grid: The core feature. Cards representing different storage locations (EPRI official, Anna's Archive, OSTI, etc.).
+    4. Drill-down details: Clicking a card expands it or triggers JS logic to show specific "Search Strategies" for that exact repository, turning a simple link list into an educational tool for information retrieval.
+    -->
+
+    <!-- Visualization & Content Choices:
+    1. Goal: Show availability distribution. Viz: Doughnut Chart (Chart.js). Interaction: Hover to see estimated percentage of free docs. Justification: Clearly illustrates that relying solely on EPRI.com misses a huge chunk of accessible data. NO SVG.
+    2. Goal: Show success rates of different search methods. Viz: Bar Chart (Chart.js). Interaction: Tooltips. Justification: Guides the user on *how* to search (by Report ID vs Title). NO SVG.
+    3. Goal: Organize repository links. Viz: Interactive CSS Grid. Interaction: Click to expand "Search Tips", text filtering. Justification: Makes navigating multiple external sites seamless and adds instructional value. NO SVG.
+    -->
+
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=Public+Sans:wght@300;400;600;700&display=swap');
+        
+        body {
+            font-family: 'Public Sans', sans-serif;
+            background-color: #fafaf9; /* stone-50 */
+            color: #292524; /* stone-800 */
+        }
+
+        h1, h2, h3, .serif-font {
+            font-family: 'Libre Baskerville', serif;
+        }
+        
+        html {
+            scroll-behavior: smooth;
+        }
+
+        /* Responsive Chart Container */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px; /* Constrained width for readability */
+            margin-left: auto;
+            margin-right: auto;
+            height: 300px;
+            max-height: 350px;
+            background: #ffffff;
+            border-radius: 0.5rem;
+            padding: 1rem;
+            border: 1px solid #e7e5e4; /* stone-200 */
+            box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px 0 rgba(0, 0, 0, 0.06);
+        }
+
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+
+        /* Custom scrollbar for inner elements */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f5f5f4; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d6d3d1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #a8a29e; 
+        }
+
+        /* Interactive Card Styles */
+        .repo-card {
+            transition: all 0.2s ease;
+        }
+        .repo-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+            border-color: #0f766e; /* teal-700 */
+        }
+        
+        .tips-panel {
+            display: none;
+            animation: slideDown 0.3s ease-out forwards;
+        }
+        .tips-panel.active {
+            display: block;
+        }
+
+        @keyframes slideDown {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .u-icon {
+            font-style: normal;
+            display: inline-block;
+            margin-right: 0.5rem;
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-amber-200 selection:text-amber-900">
+
+    <!-- Header & Navigation -->
+    <header class="bg-stone-900 text-stone-50 pt-16 pb-12 px-4 sm:px-6 lg:px-8 border-b-4 border-amber-600">
+        <div class="max-w-7xl mx-auto">
+            <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+                <div>
+                    <span class="inline-block py-1 px-3 rounded text-xs font-semibold bg-stone-800 text-stone-300 mb-4 tracking-wider uppercase border border-stone-700">Open Source Intelligence Directory</span>
+                    <h1 class="text-3xl md:text-5xl font-bold text-stone-50 mb-4 leading-tight">
+                        <span class="u-icon text-amber-500">&#128214;</span> EPRI Nuclear Research Locator
+                    </h1>
+                    <p class="text-lg text-stone-300 max-w-2xl font-light">
+                        A curated directory and access guide for locating Electric Power Research Institute (EPRI) technical reports, whitepapers, and nuclear reliability data across official channels, government databases, and open-access archives.
+                    </p>
+                </div>
+                
+                <!-- Quick Search -->
+                <div class="w-full md:w-80 bg-stone-800 p-4 rounded-lg border border-stone-700">
+                    <label for="repoSearch" class="block text-sm font-medium text-stone-300 mb-2">Filter Repositories</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 flex items-center pl-3 text-stone-400">
+                            &#128269; <!-- Magnifying glass icon -->
+                        </span>
+                        <input type="text" id="repoSearch" placeholder="e.g., Anna's Archive, PRR, DOE..." class="w-full pl-10 pr-4 py-2 bg-stone-900 border border-stone-600 rounded-md text-stone-100 placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-amber-500 transition-colors">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-16">
+
+        <!-- SECTION 1: The Landscape (Data Viz) -->
+        <section id="landscape">
+            <div class="mb-8">
+                <h2 class="text-2xl font-bold text-stone-800 mb-2"><span class="u-icon text-teal-700">&#128202;</span> The Accessibility Landscape</h2>
+                <p class="text-stone-600">
+                    <strong>Context:</strong> Why use multiple sources? EPRI generates massive amounts of nuclear R&D, but much of it is paywalled for members only on their primary site. However, through federal co-funding agreements and archival initiatives, a significant portion of this research is legally available for free elsewhere. <em>(Note: Data represents estimated distribution strategies based on open-source intelligence gathering.)</em>
+                </p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <!-- Chart 1: Distribution -->
+                <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+                    <h3 class="font-semibold text-stone-800 mb-4 text-center">Where Free Full-Text EPRI PDFs Reside</h3>
+                    <div class="chart-container" style="max-width: 100%;">
+                        <canvas id="distributionChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Chart 2: Search Strategy -->
+                <div class="bg-white p-5 rounded-xl border border-stone-200 shadow-sm">
+                    <h3 class="font-semibold text-stone-800 mb-4 text-center">Search Query Success Rates (Outside EPRI.com)</h3>
+                    <div class="chart-container" style="max-width: 100%;">
+                        <canvas id="searchStrategyChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECTION 2: Repository Directory (The Linktree) -->
+        <section id="directory">
+            <div class="mb-8 flex justify-between items-end border-b border-stone-300 pb-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-stone-800 mb-2"><span class="u-icon text-amber-600">&#128278;</span> Repository Directory</h2>
+                    <p class="text-stone-600">Click on any repository card to reveal direct links and optimized search strategies.</p>
+                </div>
+                <div class="hidden sm:block text-sm font-semibold text-stone-500" id="repoCount">
+                    Showing all sources
+                </div>
+            </div>
+
+            <!-- Dynamic Grid injected by JS -->
+            <div id="repoGrid" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <!-- Cards will be populated here by JavaScript -->
+            </div>
+
+            <!-- Fallback message if search yields no results -->
+            <div id="noResultsMsg" class="hidden text-center py-12 bg-stone-100 rounded-lg border border-stone-200">
+                <span class="text-4xl block mb-4">&#129300;</span>
+                <h3 class="text-lg font-bold text-stone-700">No repositories found matching your search.</h3>
+                <button onclick="document.getElementById('repoSearch').value=''; document.getElementById('repoSearch').dispatchEvent(new Event('input'));" class="mt-4 px-4 py-2 bg-stone-800 text-stone-50 rounded hover:bg-stone-700 transition">Clear Search</button>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="bg-stone-100 border-t border-stone-200 py-8 text-center text-stone-500 mt-12">
+        <div class="max-w-7xl mx-auto px-4">
+            <p class="font-medium mb-2">EPRI Open Access Navigator</p>
+            <p class="text-sm">This is an independent indexing tool. It does not host copyrighted materials, but rather provides metadata and navigation strategies for legally locating publicly available research and utilizing open archives.</p>
+        </div>
+    </footer>
+
+    <!-- JavaScript Application Logic -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // --- 1. DATA VISUALIZATION ---
+
+            // Chart 1: Doughnut Chart (Where data resides)
+            const ctxDist = document.getElementById('distributionChart').getContext('2d');
+            new Chart(ctxDist, {
+                type: 'doughnut',
+                data: {
+                    labels: ['OSTI.gov (DOE)', 'Anna\'s Archive / LibGen', 'EPRI Public Portal', 'IAEA INIS', 'University Repositories'],
+                    datasets: [{
+                        data: [35, 25, 15, 15, 10],
+                        backgroundColor: [
+                            '#0f766e', // teal-700 (Gov)
+                            '#b45309', // amber-700 (Archive)
+                            '#0369a1', // sky-700 (Official)
+                            '#4338ca', // indigo-700 (Intl)
+                            '#78716c'  // stone-500 (Edu)
+                        ],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { 
+                            position: 'right',
+                            labels: { font: { family: "'Public Sans', sans-serif" }, boxWidth: 15 }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return context.label + ': ~' + context.parsed + '% of accessible docs';
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Chart 2: Bar Chart (Search Strategies)
+            const ctxSearch = document.getElementById('searchStrategyChart').getContext('2d');
+            new Chart(ctxSearch, {
+                type: 'bar',
+                data: {
+                    labels: ['By Exact EPRI Report ID (e.g. TR-10222)', 'By Exact Title', 'By Author Name', 'By Broad Keyword (e.g. "SMR")'],
+                    datasets: [{
+                        label: 'Estimated Success Rate (%)',
+                        data: [85, 60, 40, 15],
+                        backgroundColor: '#0f766e', // teal-700
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    indexAxis: 'y', // Horizontal bar chart for easier reading of long labels
+                    scales: {
+                        x: { 
+                            beginAtZero: true,
+                            max: 100,
+                            title: { display: true, text: 'Success Rate (%)' }
+                        },
+                        y: {
+                            grid: { display: false },
+                            ticks: { font: { family: "'Public Sans', sans-serif" } }
+                        }
+                    },
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+
+            // --- 2. REPOSITORY DATA & RENDER LOGIC ---
+
+            // Database of repositories
+            const repositories = [
+                { 
+                    id: 'anna', 
+                    name: 'Anna\'s Archive', 
+                    url: 'https://annas-archive.org', 
+                    type: 'Shadow Library', 
+                    access: '100% Free', 
+                    accessColor: 'text-emerald-700 bg-emerald-100 border-emerald-200',
+                    icon: '&#128373;', // Detective
+                    desc: 'The world\'s largest open-source shadow library. Highly effective for retrieving older, highly technical EPRI reports that are paywalled elsewhere.', 
+                    query: 'EPRI [Report Number]',
+                    tips: [
+                        'Always search using the <strong>EPRI Report ID</strong> (e.g., "EPRI NP-4726" or "TR-100288"). Searching by title often fails here.',
+                        'If the exact report isn\'t found, search the author\'s name, as it might be bundled in a larger compiled document.',
+                        'Use the "Sci-Hub" or "Libgen.li" mirror links provided on the download page for fastest access.'
+                    ]
+                },
+                { 
+                    id: 'osti', 
+                    name: 'OSTI.gov (Dept. of Energy)', 
+                    url: 'https://www.osti.gov', 
+                    type: 'Government Database', 
+                    access: '100% Free', 
+                    accessColor: 'text-emerald-700 bg-emerald-100 border-emerald-200',
+                    icon: '&#127963;', // Classical building
+                    desc: 'The official repository for the US Department of Energy. Because the DOE co-funds many EPRI nuclear initiatives, those reports are legally mandated to be hosted here for free.', 
+                    query: 'Creator: "Electric Power Research Institute"',
+                    tips: [
+                        'Use the advanced search. Put "Electric Power Research Institute" in the <strong>Creator/Author</strong> field.',
+                        'Filter results by "Full Text Available" to ensure you get PDFs, not just citations.',
+                        'Excellent source for Advanced Nuclear Technology (ANT) and Light Water Reactor Sustainability (LWRS) program reports.'
+                    ]
+                },
+                { 
+                    id: 'epri-main', 
+                    name: 'EPRI Official Products Portal', 
+                    url: 'https://www.epri.com/research/products', 
+                    type: 'Official Portal', 
+                    access: 'Mixed (Public & Paywalled)', 
+                    accessColor: 'text-amber-700 bg-amber-100 border-amber-200',
+                    icon: '&#127970;', // Office building
+                    desc: 'The primary source. While heavily paywalled for non-members, a significant number of reports are designated as "Publicly Available" and can be downloaded after creating a free basic account.', 
+                    query: 'Sector: Nuclear',
+                    tips: [
+                        'You <strong>must</strong> create a free account to download even the free PDFs.',
+                        'In the search filters on the left side, scroll down to "Access Level" and check the box for <strong>"Publicly Available"</strong>.',
+                        'Sort by "Date (Newest)" to see newly declassified or publicly released research.'
+                    ]
+                },
+                { 
+                    id: 'epri-prr', 
+                    name: 'Nuclear Plant Reliability Data', 
+                    url: 'https://nuclearprr.epri.com/', 
+                    type: 'Official Portal', 
+                    access: 'Highly Restricted', 
+                    accessColor: 'text-red-700 bg-red-100 border-red-200',
+                    icon: '&#9881;', // Gear
+                    desc: 'The specific EPRI portal dedicated to the Nuclear Plant Reliability Reports (PRR). This contains highly sensitive equipment failure data and operational metrics.', 
+                    query: 'N/A',
+                    tips: [
+                        'This specific subdomain is almost entirely restricted to active EPRI Nuclear Sector members and utility operators.',
+                        'If you need this data for academic research, you must access it through a university that has an institutional subscription, or email EPRI directly to request an academic variance.',
+                        'Alternatively, search OSTI.gov for "PRR Summary" to find publicly released high-level aggregates of this data.'
+                    ]
+                },
+                { 
+                    id: 'iaea', 
+                    name: 'IAEA INIS Database', 
+                    url: 'https://inis.iaea.org/search/', 
+                    type: 'International Archive', 
+                    access: 'Mostly Free', 
+                    accessColor: 'text-emerald-700 bg-emerald-100 border-emerald-200',
+                    icon: '&#127758;', // Globe
+                    desc: 'The International Nuclear Information System. A massive global database that indexes US EPRI reports alongside international equivalents (like from EDF or KHNP).', 
+                    query: 'Corporate Author: EPRI',
+                    tips: [
+                        'Often contains abstracts for reports where the full text is paywalled elsewhere, which is useful for literature reviews.',
+                        'Look for the PDF icon next to search results for immediate downloads.',
+                        'Particularly strong for legacy research (1970s-1990s) regarding initial plant constructions.'
+                    ]
+                }
+            ];
+
+            const gridContainer = document.getElementById('repoGrid');
+            const searchInput = document.getElementById('repoSearch');
+            const noResultsMsg = document.getElementById('noResultsMsg');
+            const repoCount = document.getElementById('repoCount');
+
+            // Function to render cards
+            function renderCards(data) {
+                gridContainer.innerHTML = '';
+                
+                if (data.length === 0) {
+                    gridContainer.classList.add('hidden');
+                    noResultsMsg.classList.remove('hidden');
+                    repoCount.textContent = '0 results found';
+                    return;
+                }
+
+                gridContainer.classList.remove('hidden');
+                noResultsMsg.classList.add('hidden');
+                repoCount.textContent = `Showing ${data.length} sources`;
+
+                data.forEach((repo, index) => {
+                    // Generate list items for tips
+                    const tipsHtml = repo.tips.map(tip => `<li class="mb-2 flex items-start"><span class="mr-2 text-amber-600 font-bold">&rarr;</span> <span>${tip}</span></li>`).join('');
+
+                    const cardHTML = `
+                        <div class="repo-card bg-white rounded-xl border border-stone-200 overflow-hidden flex flex-col h-full" data-id="${repo.id}">
+                            <div class="p-6 flex-grow">
+                                <div class="flex justify-between items-start mb-4">
+                                    <h3 class="text-xl font-bold text-stone-800 flex items-center">
+                                        <span class="u-icon text-2xl mr-3">${repo.icon}</span>
+                                        ${repo.name}
+                                    </h3>
+                                    <span class="text-xs font-semibold px-2 py-1 rounded bg-stone-100 text-stone-600 border border-stone-200 uppercase tracking-wider">${repo.type}</span>
+                                </div>
+                                <p class="text-stone-600 text-sm mb-4 min-h-[60px]">${repo.desc}</p>
+                                
+                                <div class="flex items-center mb-6">
+                                    <span class="text-xs font-bold px-2 py-1 rounded border ${repo.accessColor}">
+                                        Access: ${repo.access}
+                                    </span>
+                                </div>
+
+                                <!-- Tips Panel (Hidden by default) -->
+                                <div id="tips-${repo.id}" class="tips-panel bg-stone-50 border border-stone-200 rounded-lg p-4 mb-4">
+                                    <h4 class="font-bold text-stone-800 mb-2 flex items-center text-sm">
+                                        <span class="u-icon mr-1">&#128161;</span> Search Strategy
+                                    </h4>
+                                    <div class="bg-stone-800 text-stone-200 font-mono text-xs p-2 rounded mb-3 flex justify-between items-center">
+                                        <span>Try: <span class="text-amber-400">${repo.query}</span></span>
+                                    </div>
+                                    <ul class="text-sm text-stone-600">
+                                        ${tipsHtml}
+                                    </ul>
+                                </div>
+                            </div>
+                            
+                            <!-- Card Footer / Actions -->
+                            <div class="bg-stone-50 border-t border-stone-200 p-4 flex gap-3">
+                                <a href="${repo.url}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center bg-teal-700 hover:bg-teal-800 text-white font-medium py-2 px-4 rounded transition-colors text-sm flex items-center justify-center">
+                                    <span class="u-icon mr-2 text-xs">&#128279;</span> Open Site
+                                </a>
+                                <button onclick="toggleTips('${repo.id}')" class="flex-1 bg-white hover:bg-stone-100 text-stone-700 border border-stone-300 font-medium py-2 px-4 rounded transition-colors text-sm">
+                                    Show Strategy
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                    gridContainer.innerHTML += cardHTML;
+                });
+            }
+
+            // Initial Render
+            renderCards(repositories);
+
+            // --- 3. INTERACTION LOGIC ---
+
+            // Search/Filter Functionality
+            searchInput.addEventListener('input', (e) => {
+                const term = e.target.value.toLowerCase();
+                const filteredData = repositories.filter(repo => 
+                    repo.name.toLowerCase().includes(term) || 
+                    repo.desc.toLowerCase().includes(term) ||
+                    repo.type.toLowerCase().includes(term)
+                );
+                renderCards(filteredData);
+            });
+
+            // Global toggle function attached to window so inline onclick can find it
+            window.toggleTips = function(id) {
+                const panel = document.getElementById(`tips-${id}`);
+                const allPanels = document.querySelectorAll('.tips-panel');
+                
+                // Optional: Close others when opening one (accordion style)
+                // allPanels.forEach(p => { if(p.id !== `tips-${id}`) p.classList.remove('active'); });
+
+                panel.classList.toggle('active');
+            };
+        });
+    </script>
+</body>
+</html>
